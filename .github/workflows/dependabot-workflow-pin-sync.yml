@@ -1,0 +1,115 @@
+name: Dependabot workflow pin synchronization
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-workflow-pin-sync-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  synchronize:
+    if: >-
+      github.repository == 'jpmicrosoft/fam' &&
+      github.event.sender.login == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted base code only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: fam
+          persist-credentials: false
+
+      - name: Verify Dependabot metadata and signatures
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Validate and copy action-pin data from the PR
+        id: policy
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PACKAGE_ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          DEPENDENCY_GROUP: ${{ steps.metadata.outputs.dependency-group }}
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
+        with:
+          script: |
+            await require('./fam/scripts/Sync-WorkflowActionPins.cjs').prepare({github, context, core});
+
+      - name: Checkout the pinned compiler
+        if: steps.policy.outputs.eligible == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jpmicrosoft/gh-aw
+          ref: ${{ steps.policy.outputs.compiler }}
+          path: runtime
+          persist-credentials: false
+
+      - name: Set up the compiler Go toolchain
+        if: steps.policy.outputs.eligible == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: runtime/go.mod
+          cache: false
+
+      - name: Set up Node
+        if: steps.policy.outputs.eligible == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Build the trusted pinned compiler
+        if: steps.policy.outputs.eligible == 'true'
+        working-directory: runtime
+        env:
+          COMPILER_REVISION: ${{ steps.policy.outputs.compiler }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMPILER_REVISION"
+          test -z "$(git status --porcelain)"
+          go build -mod=readonly -ldflags "-X main.version=$COMPILER_REVISION" -o "$RUNNER_TEMP/gh-aw" ./cmd/gh-aw
+
+      - name: Synchronize authoring pins and regenerate the workflow
+        if: steps.policy.outputs.eligible == 'true'
+        id: regenerate
+        working-directory: fam
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/Sync-WorkflowActionPins.cjs "$RUNNER_TEMP/gh-aw"
+
+      - name: Check the regenerated workflow contracts
+        if: steps.regenerate.outputs.changed == 'true'
+        working-directory: fam
+        run: go test -count=1 ./qa
+
+      - name: Create a short-lived synchronization token
+        if: steps.regenerate.outputs.changed == 'true'
+        id: sync-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CODEQL_AUTOMERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CODEQL_AUTOMERGE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: read
+          permission-workflows: write
+
+      - name: Commit only synchronized files to the unchanged PR head
+        if: steps.regenerate.outputs.changed == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ steps.sync-token.outputs.token }}
+          script: |
+            await require('./fam/scripts/Sync-WorkflowActionPins.cjs').publish({github, context, core});

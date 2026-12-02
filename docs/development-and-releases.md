@@ -274,6 +274,41 @@ revision rather than hard-coding a particular dependency release. Keep the
 special compiler/runtime and gateway compatibility contracts: those are
 intentional coordinated pins, not ordinary action-version assertions.
 
+#### Keeping authoring and compiled action pins synchronized
+
+Dependabot updates YAML workflows, but the weekly review's authoritative
+Markdown frontmatter and compiler action cache must agree with those updates.
+[`../.github/workflows/dependabot-workflow-pin-sync.yml`](../.github/workflows/dependabot-workflow-pin-sync.yml)
+handles the `github-actions` group after this workflow is merged to `main`.
+It verifies Dependabot metadata and accepts only forward, full-SHA action-pin
+replacements in existing workflow YAML. It checks out **base-branch code**, not
+PR code, and copies only those validated pin replacements into that checkout.
+The pinned fork compiler then regenerates the weekly review without inference.
+
+The synchronization script updates Markdown frontmatter and seeds
+`.github/aw/actions-lock.json` from the generated workflow's actual action pins.
+Some pinned-compiler templates still bypass that cache, so the script also
+reconciles only action references and their generated manifest/comment entries
+after compilation. This preserves existing dependency updates without changing
+other generated behavior, the compiler/runtime revision, or the container pins.
+The existing Go readiness contract remains in place; do not weaken it to
+accommodate drift.
+
+After the workflow contracts pass, the existing CodeQL App creates a commit
+containing only the Markdown source, generated weekly workflow, and action lock.
+Its synchronization token is restricted to this repository with Contents and
+Workflows write access and Pull requests read access. The API requires the exact
+validated PR head, so a concurrent push cannot be overwritten. The App commit
+triggers normal PR checks; it does not merge, approve, or bypass protections.
+App-originated events do not recursively run synchronization. The existing
+`CODEQL_AUTOMERGE_APP_*` credential names and CodeQL-only merge policy are unchanged.
+
+An out-of-date branch, non-pin edits, compiler/runtime changes, or an edited PR
+that also changes authoring/generated metadata requires manual synchronization.
+Rebase and use the pinned-compiler procedure below; failures remain explicit.
+Checks on the initial Dependabot commit can fail before the synchronization
+commit starts a fresh CI run.
+
 ### Release job
 
 The `release` job in
@@ -459,8 +494,8 @@ The fork compiler requires Go 1.26.7 or later.
 
 From the FAM checkout, set `$ghAwSource` to a separate, clean checkout of the
 fork at the pinned commit. The example uses the sibling checkout created during
-setup. Build the compiler with its source revision recorded, then regenerate
-**all** gh-aw workflows:
+setup. Build the compiler with its source revision recorded, then synchronize
+and regenerate the weekly review:
 
 ```powershell
 $ghAwSource = '..\gh-aw'
@@ -474,28 +509,20 @@ if (git -C $ghAwSource status --porcelain) {
 go -C $ghAwSource build -ldflags "-X main.version=$forkCommit" -o gh-aw.exe .\cmd\gh-aw
 if ($LASTEXITCODE -ne 0) { throw 'Failed to build the pinned gh-aw compiler.' }
 
-& "$ghAwSource\gh-aw.exe" compile --strict --approve --validate --no-check-update `
-    --action-mode action --actions-repo jpmicrosoft/gh-aw/actions --action-tag $forkCommit
+node .\scripts\Sync-WorkflowActionPins.cjs "$ghAwSource\gh-aw.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Agentic workflow compilation failed.' }
 ```
 
-The `/actions` suffix is required by the source fork's directory layout. The
+The helper verifies the compiler version, synchronizes authoring pins and the
+action cache, and invokes strict compilation with the `/actions` suffix required
+by the source fork's directory layout. The
 generated setup references must resolve to
 `jpmicrosoft/gh-aw/actions/setup@a5e64668dbc0a4ea93cc0733ee3adf3aec1ebe47`.
 
-This compiler emits trailing spaces in its banner comments. Normalize only
-top-level comment whitespace and line endings after generation; do not edit
-the generated workflow's behavior by hand:
-
-```powershell
-Get-ChildItem .github\workflows\*.lock.yml | ForEach-Object {
-    $text = [IO.File]::ReadAllText($_.FullName)
-    $text = [regex]::Replace($text, '(?m)^(#[^\r\n]*?)[ \t]+(?=\r?$)', '$1')
-    [IO.File]::WriteAllText(
-        $_.FullName, $text.Replace("`r`n", "`n"), [Text.UTF8Encoding]::new($false)
-    )
-}
-```
+The helper retains the requested action pins when compiler templates use older
+embedded defaults, updates the generated action manifest, and normalizes banner
+comment whitespace and line endings. A second run must produce no changes.
+Do not edit other generated workflow behavior by hand.
 
 Commit the generated `.lock.yml` and `.github/aw/actions-lock.json` together.
 Dependabot ignores this runtime because independent pin updates can select
