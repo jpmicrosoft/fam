@@ -15,8 +15,13 @@ const workflowFile = path.join(
 );
 const setupAction = "jpmicrosoft/gh-aw/actions/setup";
 
-function pinnedRuntime() {
-  const firstLine = fs.readFileSync(workflowFile, "utf8").split(/\r?\n/, 1)[0];
+function pinnedRuntime(directory = root) {
+  const firstLine = fs
+    .readFileSync(
+      path.join(directory, ".github", "workflows", "weekly-foundry-capability-review.lock.yml"),
+      "utf8",
+    )
+    .split(/\r?\n/, 1)[0];
   const prefix = "# gh-aw-metadata: ";
   assert.ok(
     firstLine.startsWith(prefix),
@@ -35,7 +40,7 @@ function pinnedRuntime() {
   );
   const lock = JSON.parse(
     fs.readFileSync(
-      path.join(root, ".github", "aw", "actions-lock.json"),
+      path.join(directory, ".github", "aw", "actions-lock.json"),
       "utf8",
     ),
   );
@@ -198,15 +203,19 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  const errors = error instanceof AggregateError ? error.errors : [error];
-  console.error(
-    JSON.stringify({
-      validation: "failed",
-      errors: errors.map((value) =>
-        value instanceof Error ? value.message : "Non-Error validation failure",
-      ),
-    }),
-  );
-  process.exitCode = 1;
-});
+module.exports = { pinnedRuntime };
+
+if (require.main === module) {
+  main().catch((error) => {
+    const errors = error instanceof AggregateError ? error.errors : [error];
+    console.error(
+      JSON.stringify({
+        validation: "failed",
+        errors: errors.map((value) =>
+          value instanceof Error ? value.message : "Non-Error validation failure",
+        ),
+      }),
+    );
+    process.exitCode = 1;
+  });
+}
