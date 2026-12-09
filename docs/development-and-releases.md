@@ -492,6 +492,10 @@ the fork's `main`, but compilation pins the full commit SHA rather than a moving
 branch. The installed upstream `gh aw` extension is not used for regeneration.
 The fork compiler requires Go 1.26.7 or later.
 
+The weekly workflow explicitly pins Copilot CLI `1.0.83`, which implements the
+protocol expected by its bundled SDK. Omitting this version lets the runtime
+consult the moving compatibility matrix and install a newer, incompatible CLI.
+
 From the FAM checkout, set `$ghAwSource` to a separate, clean checkout of the
 fork at the pinned commit. The example uses the sibling checkout created during
 setup. Build the compiler with its source revision recorded, then synchronize

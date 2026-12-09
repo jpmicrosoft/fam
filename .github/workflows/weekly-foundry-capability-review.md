@@ -10,6 +10,7 @@ permissions:
   contents: read
 engine:
   id: copilot
+  version: 1.0.83
   copilot-sdk: true
   tool-profile: go-repository
   harness:

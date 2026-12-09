@@ -34,6 +34,7 @@ type weeklyReviewDocument struct {
 	Permissions map[string]string `yaml:"permissions"`
 	Engine      struct {
 		ID          string            `yaml:"id"`
+		Version     string            `yaml:"version"`
 		CopilotSDK  bool              `yaml:"copilot-sdk"`
 		ToolProfile string            `yaml:"tool-profile"`
 		Env         map[string]string `yaml:"env"`
@@ -537,6 +538,9 @@ func TestWeeklyFoundryBoundedInferenceAndPolicy(t *testing.T) {
 		source.Engine.Harness.MaxRetries == nil || *source.Engine.Harness.MaxRetries != 0 {
 		t.Fatal("review must use the Copilot SDK denial limit, no retries, and a 1000-credit cap")
 	}
+	if source.Engine.Version != "1.0.83" {
+		t.Fatal("review must pin the Copilot CLI version compatible with its SDK protocol")
+	}
 	agent := compiled.Jobs["agent"]
 	execution := agent.Steps[weeklyReviewStepIndex(t, agent.Steps, "agentic_execution")]
 	for key, want := range map[string]string{
@@ -550,6 +554,22 @@ func TestWeeklyFoundryBoundedInferenceAndPolicy(t *testing.T) {
 	}
 	if !strings.Contains(execution.Run, "copilot_sdk_driver.cjs") {
 		t.Fatal("denial limit must be wired to the SDK driver, not the CLI-only path")
+	}
+	foundCLIPin := false
+	for _, job := range []string{"agent", "detection"} {
+		foundCLIPin = false
+		for _, step := range compiled.Jobs[job].Steps {
+			if step.Name != "Install GitHub Copilot CLI" {
+				continue
+			}
+			foundCLIPin = true
+			if !strings.Contains(step.Run, "install_copilot_cli.sh\" 1.0.83") {
+				t.Fatalf("%s compiled workflow must pass the pinned Copilot CLI version instead of the moving compatibility matrix", job)
+			}
+		}
+		if !foundCLIPin {
+			t.Fatalf("%s compiled workflow is missing the Copilot CLI install step", job)
+		}
 	}
 	sdkInstalledOutsideCheckout := false
 	for _, step := range agent.Steps {
