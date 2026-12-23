@@ -67,7 +67,7 @@ type Request struct {
 	DeveloperWebsiteURL      string
 	PrivacyURL               string
 	TermsOfUseURL            string
-	CanRespondWithoutMention bool
+	CanRespondWithoutMention *bool
 	ColorIconBase64          string
 	OutlineIconBase64        string
 }
@@ -236,7 +236,7 @@ type publishBody struct {
 	DeveloperWebsiteURL      string `json:"developerWebsiteUrl"`
 	PrivacyURL               string `json:"privacyUrl"`
 	TermsOfUseURL            string `json:"termsOfUseUrl"`
-	CanRespondWithoutMention bool   `json:"canRespondWithoutMention,omitempty"`
+	CanRespondWithoutMention *bool  `json:"canRespondWithoutMention,omitempty"`
 	ColorIconBase64          string `json:"colorIconBase64,omitempty"`
 	OutlineIconBase64        string `json:"outlineIconBase64,omitempty"`
 }

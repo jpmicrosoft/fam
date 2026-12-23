@@ -57,6 +57,26 @@ func TestLoadPublicationConfig(t *testing.T) {
 	}
 }
 
+func TestLoadPreservesCanRespondWithoutMentionPresence(t *testing.T) {
+	config, err := Load(writeConfig(t, validConfig()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Microsoft365.CanRespondWithoutMention != nil {
+		t.Fatal("omitted can_respond_without_mention must stay unset")
+	}
+	for contents, want := range map[string]bool{"true": true, "false": false} {
+		config, err := Load(writeConfig(t, validConfig()+"  can_respond_without_mention: "+contents+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := config.Microsoft365.CanRespondWithoutMention
+		if got == nil || *got != want {
+			t.Fatalf("can_respond_without_mention: %s was not preserved: %v", contents, got)
+		}
+	}
+}
+
 func TestLoadShippedPublicationExample(t *testing.T) {
 	path := filepath.Join("..", "..", "examples", "publication.example.yaml")
 	config, err := Load(path)
