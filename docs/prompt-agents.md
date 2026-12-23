@@ -610,6 +610,11 @@ and omits the other two fields. These schema fields do not enable Prompt
 Autopilot publishing in FAM; implementing it requires separate access-boundary
 and permission-scope decisions and validation.
 
+The optional `can_respond_without_mention` publication setting is sent as
+written: `true` lets the agent respond to all messages on its Teams surfaces,
+and `false` limits it to at-mentions. Omit it to leave the agent's existing
+setting unchanged.
+
 ```powershell
 fam prompt promote -f agent.yaml --agent-version 7
 fam prompt m365 publish -f agent.yaml --publication examples\publication.example.yaml

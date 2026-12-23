@@ -46,7 +46,7 @@ type Microsoft365 struct {
 	TermsOfUseURL            string
 	ColorIconFile            string
 	OutlineIconFile          string
-	CanRespondWithoutMention bool
+	CanRespondWithoutMention *bool // nil leaves the service's existing setting unchanged
 }
 
 type Config struct {
@@ -105,7 +105,7 @@ func Load(path string) (Config, error) {
 			TermsOfUseURL:            stringValue(m365, "terms_of_use_url"),
 			ColorIconFile:            stringValue(m365, "color_icon_file"),
 			OutlineIconFile:          stringValue(m365, "outline_icon_file"),
-			CanRespondWithoutMention: boolValue(m365, "can_respond_without_mention"),
+			CanRespondWithoutMention: optionalBool(m365, "can_respond_without_mention"),
 		},
 	}
 	if result.Microsoft365.BotService.SKU == "" {
@@ -243,4 +243,12 @@ func stringValue(document map[string]interface{}, key string) string {
 func boolValue(document map[string]interface{}, key string) bool {
 	value, _ := document[key].(bool)
 	return value
+}
+
+func optionalBool(document map[string]interface{}, key string) *bool {
+	value, ok := document[key].(bool)
+	if !ok {
+		return nil
+	}
+	return &value
 }
