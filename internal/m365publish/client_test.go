@@ -140,6 +140,33 @@ func TestPublishUsesDocumentedContractAndNeverAutopilot(t *testing.T) {
 	}
 }
 
+func TestPublishDistinguishesOmittedAndExplicitMentionSetting(t *testing.T) {
+	enabled, disabled := true, false
+	for _, setting := range []*bool{nil, &enabled, &disabled} {
+		httpClient := &recordedClient{
+			do: func(request *http.Request) (*http.Response, error) {
+				resp := response(http.StatusOK, `{"titleId":"title-123"}`)
+				resp.Request = request
+				return resp, nil
+			},
+		}
+		client, _ := newTestClient(t, httpClient)
+		request := validRequest()
+		request.CanRespondWithoutMention = setting
+		if _, err := client.PublishContext(context.Background(), request); err != nil {
+			t.Fatal(err)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(httpClient.bodies[0], &body); err != nil {
+			t.Fatal(err)
+		}
+		value, present := body["canRespondWithoutMention"]
+		if present != (setting != nil) || (setting != nil && value != *setting) {
+			t.Fatalf("unexpected mention setting in body: %#v", body)
+		}
+	}
+}
+
 func TestTenantPublishReportsExternalAdminApproval(t *testing.T) {
 	httpClient := &recordedClient{
 		do: func(request *http.Request) (*http.Response, error) {

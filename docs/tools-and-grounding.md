@@ -125,8 +125,10 @@ deployment.
 
 The project identity and agent identity have different jobs:
 
-- The Foundry project managed identity authenticates the project/agent
-  blueprint.
+- Agent Service authenticates the agent identity blueprint through a
+  [federated identity credential](https://learn.microsoft.com/azure/foundry/agents/concepts/agent-identity)
+  that Foundry provisions for a Microsoft-managed application. The project
+  managed identity never holds this credential.
 - Each modern agent has an `instance_identity` service principal for
   agent-native downstream authentication.
 - A project connection using `AgenticIdentityToken` with `RemoteA2A` or

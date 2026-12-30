@@ -57,6 +57,23 @@ func TestLoadPublicationConfig(t *testing.T) {
 	}
 }
 
+func TestLoadPreservesOmittedAndExplicitMentionSetting(t *testing.T) {
+	enabled, disabled := true, false
+	for line, want := range map[string]*bool{
+		"":                                       nil,
+		"  can_respond_without_mention: true\n":  &enabled,
+		"  can_respond_without_mention: false\n": &disabled,
+	} {
+		config, err := Load(writeConfig(t, validConfig()+line))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := config.Microsoft365.CanRespondWithoutMention; !reflect.DeepEqual(got, want) {
+			t.Fatalf("unexpected mention setting for %q: %v", line, got)
+		}
+	}
+}
+
 func TestLoadShippedPublicationExample(t *testing.T) {
 	path := filepath.Join("..", "..", "examples", "publication.example.yaml")
 	config, err := Load(path)
