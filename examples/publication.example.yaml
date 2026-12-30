@@ -63,6 +63,7 @@ microsoft365:
   developer_website_url: https://example.com
   privacy_url: https://example.com/privacy
   terms_of_use_url: https://example.com/terms
+  # false: respond only when @mentioned. Omit to keep the existing setting.
   can_respond_without_mention: false
 
   # Optional PNG icons, read relative to this file's directory (same
